@@ -10,8 +10,21 @@ jobs:
           dotnet-version: '8.0.x'
       - run: dotnet publish App/App.csproj -c Release -r win-x64 --self-contained true -o out/app
       - run: Compress-Archive -Path out/app/* -DestinationPath Setup/payload.zip -Force
-      - run: dotnet publish Setup/Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o out/setup
+      - run: dotnet publish Setup/Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o out/setup
+      - name: Smoke test installer window
+        shell: pwsh
+        run: |
+          $p = Start-Process (Resolve-Path out/setup/VillageSoft-Setup.exe) -PassThru
+          try {
+            for ($i=0; $i -lt 60; $i++) {
+              Start-Sleep -Seconds 1
+              $p.Refresh()
+              if ($p.HasExited) { throw "Installer exited: $($p.ExitCode)" }
+              if ($p.MainWindowTitle -eq "VillageSoft | Setup") { break }
+            }
+            if ($p.MainWindowTitle -ne "VillageSoft | Setup") { throw "Installer window not detected" }
+          } finally { if (!$p.HasExited) { Stop-Process -Id $p.Id -Force } }
       - uses: actions/upload-artifact@v4
         with:
           name: VillageSoft-Windows-Setup
-          path: out/setup/VillageSoft-Setup.exe
+          path: out/setup/
